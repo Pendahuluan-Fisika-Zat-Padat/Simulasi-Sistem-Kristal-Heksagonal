@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simulasi Sistem Kristal - Single File</title>
+    <style>
+body {
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg, #0f0f23 0%, #1a1a2e 50%, #16213e 100%);
+    color: white;
+    margin: 0;
+    padding: 20px;
+}
+
+
+
+.container {
+    max-width: 1200px;
+    margin: 0 auto;
+    text-align: center;
+}
+
+h1 {
+    color: #00ffff;
+    text-shadow: 0 0 10px #00ffff;
+}
+
+.controls {
+    margin: 20px 0;
+}
+
+.controls button {
+    background: #4a4a8a;
+    color: white;
+    border: none;
+    padding: 10px 20px;
+    margin: 5px;
+    border-radius: 5px;
+    cursor: pointer;
+    transition: background 0.3s, box-shadow 0.3s;
+}
+
+.controls button:hover {
+    background: #6a6aaa;
+    box-shadow: 0 0 15px #00ffff;
+}
+
+#crystalCanvas {
+    border: 2px solid #00ffff;
+    border-radius: 10px;
+    background: radial-gradient(circle at 30% 20%, #001133 0%, #000022 50%, #000011 100%);
+    box-shadow: 0 0 20px #00ffff;
+    cursor: grab;
+}
+
+.explanation {
+    margin-top: 20px;
+    padding: 20px;
+    background: rgba(0, 0, 0, 0.7);
+    border-radius: 10px;
+    text-align: left;
+    max-width: 600px;
+    margin: 20px auto;
+}
+
+#crystalName {
+    color: #00ff00;
+}
+    </style>
+</head>
+<body>
+    <div class="container">
+<h1>Simulasi Sistem Kristal Heksagonal</h1>
+        <p>Klik pada heksagonal untuk melihat bagian heksagonal dengan jelas .</p>
+        
+        <div class="controls">
+            <button onclick="selectCrystal('hexagonal')">Heksagonal</button>
+            <button onclick="toggleAnimation()">Pause/Play</button>
+            <button onclick="zoom(1.1)">➕ Zoom In</button>
+            <button onclick="zoom(0.9)">➖ Zoom Out</button>
+        </div>
+        
+        <canvas id="crystalCanvas" width="600" height="400"></canvas>
+        
+        <div id="explanation" class="explanation">
+            <h2 id="crystalName">Pilih sebuah sistem kristal</h2>
+            <p id="crystalDesc">Deskripsi akan muncul di sini.</p>
+        </div>
+    </div>
+
+<script>
+const canvas = document.getElementById('crystalCanvas');
+const ctx = canvas.getContext('2d');
+const explanation = document.getElementById('explanation');
+const crystalNameEl = document.getElementById('crystalName');
+const crystalDescEl = document.getElementById('crystalDesc');
+
+let currentCrystal = 'hexagonal';
+let animationId;
+let autoRotate = true;
+let rotation = 0;
+let scale = 1;
+let selected = false;
+let rx = 0.4;
+let ry = 0.3;
+let isDragging = false;
+let lastMouseX = 0;
+let lastMouseY = 0;
+
+let particles = [];
+
+function initParticles() {
+    particles = [];
+    for (let i = 0; i < 60; i++) {
+        particles.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            vx: (Math.random() - 0.5) * 0.5,
+            vy: (Math.random() - 0.5) * 0.5,
+            size: Math.random() * 2 + 1,
+            brightness: Math.random() * 0.5 + 0.5
+        });
+    }
+}
+initParticles();
+
+window.addEventListener('resize', () => {
+    canvas.width = 600;
+    canvas.height = 400;
+    initParticles();
+});
+
+// Data sistem kristal
+const crystals = {
+    hexagonal: {
+        name: 'Heksagonal',
+        desc: 'Sistem kristal heksagonal memiliki a = b ≠ c, α = β = 90°, γ = 120°. Bentuk prisma heksagonal. Contoh: Grafit, Zn. Sumbu a dan b sama panjang, c lebih panjang, sudut γ = 120°.',
+        axes: {a:1.8, b:1.8, c:2.9, alpha:90, beta:90, gamma:120}
+    }
+};
+
+function selectCrystal(type) {
+    currentCrystal = type;
+    selected = false;
+    updateExplanation();
+}
+
+function toggleAnimation() {
+    autoRotate = !autoRotate;
+}
+
+function zoom(factor) {
+    // Membatasi scale agar tidak terlalu kecil atau terlalu besar
+    const newScale = scale * factor;
+    if (newScale > 0.5 && newScale < 5) {
+        scale = newScale;
+    }
+}
+
+function updateExplanation() {
+const crystal = crystals[currentCrystal];
+    const ax = crystal.axes;
+    crystalNameEl.textContent = crystal.name;
+    crystalDescEl.innerHTML = `${crystal.desc}<br><br>` + 
+        `<b>Parameter:</b><br>` +
+        `Sumbu: a=${ax.a}, b=${ax.b}, c=${ax.c}<br>` +
+        `Sudut: α=${ax.alpha}°, β=${ax.beta}°, γ=${ax.gamma}°`;
+}
+
+function project3D(x, y, z, rx, ry, scale) {
+    // Simple 3D projection
+    const cosRx = Math.cos(rx);
+    const sinRx = Math.sin(rx);
+    const cosRy = Math.cos(ry);
+    const sinRy = Math.sin(ry);
+    
+    const y1 = y * cosRx - z * sinRx;
+    const z1 = y * sinRx + z * cosRx;
+    
+    const x1 = x * cosRy - z1 * sinRy;
+    const z2 = x * sinRy + z1 * cosRy;
+    
+    const factor = 200 / (z2 + 4);
+    return {
+        x: x1 * factor * scale + canvas.width / 2,
+        y: y1 * factor * scale + canvas.height / 2,
+        scale: factor * scale
+    };
+}
+
+function drawCrystal() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    // Draw particles
+    ctx.save();
+    ctx.shadowBlur = 0;
+    particles.forEach(p => {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        const glow = p.brightness * 30;
+        ctx.shadowColor = '#ffffff';
+        ctx.shadowBlur = glow;
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        
+        p.x += p.vx;
+        p.y += p.vy;
+        if (p.x < 0 || p.x > canvas.width) p.vx *= -1;
+        if (p.y < 0 || p.y > canvas.height) p.vy *= -1;
+    });
+    ctx.restore();
+    
+    ctx.strokeStyle = selected ? '#00ff00' : '#00ffff';
+    ctx.lineWidth = 2;
+    ctx.shadowColor = '#00ffff';
+    ctx.shadowBlur = 10;
+
+    const crystal = crystals[currentCrystal];
+    const axes = crystal.axes;
+    
+    // Define 8 vertices of parallelepiped unit cell
+    const vertices = [
+        [0, 0, 0],
+        [axes.a, 0, 0],
+        [axes.a * Math.cos(axes.gamma * Math.PI/180), axes.a * Math.sin(axes.gamma * Math.PI/180), 0],
+        [axes.a * Math.cos(axes.gamma * Math.PI/180) + (axes.b - axes.a) * Math.cos(axes.alpha * Math.PI/180), (axes.b - axes.a) * Math.sin(axes.alpha * Math.PI/180), 0],
+        // Simplified for projection; actual would transform fully, but for demo use axis lengths
+        [0, 0, axes.c],
+        [axes.a, 0, axes.c],
+        [axes.a * Math.cos(axes.gamma * Math.PI/180), axes.a * Math.sin(axes.gamma * Math.PI/180), axes.c],
+        [axes.a * Math.cos(axes.gamma * Math.PI/180) + (axes.b - axes.a) * Math.cos(axes.alpha * Math.PI/180), (axes.b - axes.a) * Math.sin(axes.alpha * Math.PI/180), axes.c]
+    ].map(v => [v[0] - 0.5, v[1] - 0.5, (v[2] || 0) - 0.5]); // Center
+
+    // Edges: 12 lines connecting vertices
+    const edges = [
+        [0,1],[1,2],[2,3],[3,0],
+        [4,5],[5,6],[6,7],[7,4],
+        [0,4],[1,5],[2,6],[3,7]
+    ];
+
+    // Rotate and project
+    const currentRx = isDragging ? rx : rotation * 0.01;
+    const currentRy = isDragging ? ry : rotation * 0.015;
+    const points = vertices.map(v => project3D(v[0], v[1], v[2], currentRx, currentRy, scale));
+
+    // Vibrate effect
+    const vibrate = Math.sin(rotation * 0.1) * 0.05;
+
+    points.forEach((p, i) => {
+        p.x += Math.sin(rotation * 0.05 + i) * vibrate * 20;
+        p.y += Math.cos(rotation * 0.07 + i) * vibrate * 20;
+    });
+
+// 1. Definisikan Titik Asal (Origin) dan Proyeksi Sumbu
+    const pO = points[0]; // Titik pojok kristal (0,0,0)
+    
+    // Hitung arah sumbu berdasarkan rotasi saat ini
+    // Kita proyeksikan ujung sumbu relatif terhadap titik pO
+    const axesLen = 1.2; 
+    const pA = project3D(vertices[0][0] + axes.a * axesLen, vertices[0][1], vertices[0][2], currentRx, currentRy, scale);
+    const pB = project3D(vertices[0][0], vertices[0][1] + axes.b * axesLen, vertices[0][2], currentRx, currentRy, scale);
+    const pC = project3D(vertices[0][0], vertices[0][1], vertices[0][2] + axes.c * axesLen, currentRx, currentRy, scale);
+
+    // 2. Fungsi Gambar Sumbu
+    const drawAxis = (pEnd, label, color) => {
+        ctx.save();
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(pO.x, pO.y);
+        ctx.lineTo(pEnd.x, pEnd.y);
+        ctx.stroke();
+
+        ctx.fillStyle = color;
+        ctx.font = "bold 14px Arial";
+        ctx.fillText(label, pEnd.x, pEnd.y);
+        ctx.restore();
+        ctx.save();
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "11px Arial";
+    
+    // α (Alpha) antara b & c, β (Beta) antara a & c, γ (Gamma) antara a & b
+    // Posisi teks dihitung di antara kedua sumbu terkait
+    ctx.fillText(`α:${axes.alpha}°`, (pB.x + pC.x) / 2, (pB.y + pC.y) / 2);
+    ctx.fillText(`β:${axes.beta}°`, (pA.x + pC.x) / 2, (pA.y + pC.y) / 2);
+    ctx.fillText(`γ:${axes.gamma}°`, (pA.x + pB.x) / 2, (pA.y + pB.y) / 2);
+    ctx.restore();
+    };
+
+    // 3. Gambar Sumbu a, b, dan c
+    drawAxis(pA, 'a', '#ff4d4d'); 
+    drawAxis(pB, 'b', '#4dff4d'); 
+    drawAxis(pC, 'c', '#4da6ff');
+
+    // Draw edges
+    edges.forEach(edge => {
+        const p1 = points[edge[0]];
+        const p2 = points[edge[1]];
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+    });
+
+    // Draw vertices
+    points.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+        ctx.fillStyle = selected ? '#00ff00' : '#ffffff';
+        ctx.fill();
+    });
+
+    if (autoRotate) rotation++;
+}
+
+function animate() {
+    drawCrystal();
+    animationId = requestAnimationFrame(animate);
+}
+
+canvas.addEventListener('mousedown', (e) => {
+    isDragging = true;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    canvas.style.cursor = 'grabbing';
+});
+
+canvas.addEventListener('mousemove', (e) => {
+    if (isDragging) {
+        const deltaX = e.clientX - lastMouseX;
+        const deltaY = e.clientY - lastMouseY;
+        rx += deltaY * 0.01;
+        ry += deltaX * 0.01;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+    }
+});
+
+canvas.addEventListener('mouseup', (e) => {
+    isDragging = false;
+    canvas.style.cursor = 'grab';
+});
+
+canvas.addEventListener('click', (e) => {
+    if (!isDragging) {
+        selected = true;
+        ctx.shadowBlur = 20;
+        updateExplanation();
+    }
+});
+
+updateExplanation();
+animate();
+</script>
+</body>
+</html>
